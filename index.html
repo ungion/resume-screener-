@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能简历筛选系统</title>
+    <script src="https://unpkg.com/mammoth@1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        /* ===== 全局样式 ===== */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 1400px; margin: 0 auto; }
+        
+        /* ===== 头部标题 ===== */
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+            padding: 20px;
+        }
+        .header h1 {
+            font-size: 2.8rem;
+            font-weight: 700;
+            text-shadow: 2px 4px 8px rgba(0,0,0,0.2);
+            letter-spacing: 2px;
+        }
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+            margin-top: 8px;
+        }
+        .header .badge {
+            display: inline-block;
+            background: rgba(255,255,255,0.2);
+            padding: 5px 20px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            margin-top: 10px;
+            backdrop-filter: blur(10px);
+        }
+        
+        /* ===== 卡片通用样式 ===== */
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            margin-bottom: 25px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+            transition: transform 0.3s ease;
+        }
+        .card:hover { transform: translateY(-2px); }
+        .card-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 18px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        /* ===== 上传区域 ===== */
+        .upload-area {
+            border: 3px dashed #d0d7de;
+            border-radius: 12px;
+            padding: 50px 30px;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            background: #fafbfc;
+        }
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #667eea;
+            background: #f0f3ff;
+            transform: scale(1.01);
+        }
+        .upload-area .icon {
+            font-size: 56px;
+            margin-bottom: 15px;
+            display: block;
+        }
+        .upload-area h3 { color: #333; margin-bottom: 8px; }
+        .upload-area p { color: #666; font-size: 14px; }
+        .upload-area .hint {
+            font-size: 12px;
+            color: #999;
+            margin-top: 10px;
+        }
+        #word-file { display: none; }
+        
+        /* ===== 文件列表 ===== */
+        .uploaded-files {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid #e1e4e8;
+        }
+        .file-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            background: #f6f8fa;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            transition: background 0.2s;
+        }
+        .file-item:hover { background: #edf0f5; }
+        .file-item .name {
+            flex: 1;
+            font-size: 14px;
+            color: #24292e;
+        }
+        .file-item .size {
+            font-size: 12px;
+            color: #666;
+            margin: 0 15px;
+        }
+        .file-item .status {
+            font-size: 12px;
+            padding: 2px 12px;
+            border-radius: 12px;
+            margin-right: 12px;
+        }
+        .status.success { background: #d4edda; color: #155724; }
+        .status.fail { background: #f8d7da; color: #721c24; }
+        .file-item .remove {
+            color: #dc3545;
+            cursor: pointer;
+            font-size: 18px;
+            padding: 0 5px;
+            transition: transform 0.2s;
+        }
+        .file-item .remove:hover { transform: scale(1.3); }
+        
+        /* ===== 进度条 ===== */
+        .progress-wrapper {
+            margin-top: 15px;
+            display: none;
+        }
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #e1e4e8;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 3px;
+            width: 0%;
+            transition: width 0.4s ease;
+        }
+        .progress-text {
+            text-align: right;
+            font-size: 12px;
+            color: #666;
+            margin-top: 4px;
+        }
+        
+        /* ===== 筛选区域 ===== */
+        .filter-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            align-items: end;
+        }
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .filter-group label {
+            font-weight: 600;
+            color: #333;
+            font-size: 14px;
+        }
+        .filter-group input, .filter-group select {
+            padding: 10px 14px;
+            border: 2px solid #e1e4e8;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.3s;
+            background: white;
+        }
+        .filter-group input:focus, .filter-group select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102,126,234,0.15);
+        }
+        .filter-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        /* ===== 按钮 ===== */
+        .btn {
+            padding: 10px 28px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102,126,234,0.4);
+        }
+        .btn-secondary {
+            background: #e1e4e8;
+            color: #333;
+        }
+        .btn-secondary:hover {
+            background: #d0d3d8;
+            transform: translateY(-2px);
+        }
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        .btn-success:hover {
+            background: #218838;
+            transform: translateY(-2px);
+        }
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        .btn-danger:hover {
+            background: #c82333;
+            transform: translateY(-2px);
+        }
+        
+        /* ===== 结果表格 ===== */
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 18px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .results-count {
+            color: #666;
+            font-size: 14px;
+            background: #f6f8fa;
+            padding: 4px 16px;
+            border-radius: 20px;
+        }
+        .table-wrapper {
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+        th {
+            background: #f6f8fa;
+            padding: 14px 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #24292e;
+            border-bottom: 2px solid #e1e4e8;
+            white-space: nowrap;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #e1e4e8;
+            vertical-align: middle;
+        }
+        tr:hover td { background: #f6f8fa; }
+        
+        .score-badge {
+            padding: 4px 14px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 14px;
+            display: inline-block;
+        }
+        .score-badge.high { background: #d4edda; color: #155724; }
+        .score-badge.medium { background: #fff3cd; color: #856404; }
+        .score-badge.low { background: #f8d7da; color: #721c24; }
+        
+        .skill-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .skill-tag {
+            background: #e3f2fd;
+            color: #0d47a1;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+        .skill-tag.highlight {
+            background: #ffd700;
+            color: #333;
+        }
+        
+        .no-data {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+        .no-data .icon { font-size: 64px; opacity: 0.5; }
+        .no-data p { margin-top: 12px; font-size: 16px; }
+        
+        /* ===== 统计信息 ===== */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stat-item {
+            background: #f6f8fa;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .stat-item .number {
+            font-size: 28px;
+            font-weight: 700;
+            color: #667eea;
+        }
+        .stat-item .label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 4px;
+        }
+        
+        /* ===== 响应式 ===== */
+        @media (max-width: 768px) {
+            .header h1 { font-size: 1.8rem; }
+            .card { padding: 18px; }
+            .filter-grid { grid-template-columns: 1fr; }
+            .upload-area { padding: 30px 20px; }
+            .file-item { flex-wrap: wrap; gap: 5px; }
+            .file-item .size { display: none; }
+            .results-header { flex-direction: column; align-items: stretch; }
+            table { font-size: 12px; }
+            th, td { padding: 8px 6px; }
+        }
+        
+        /* ===== 动画 ===== */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in { animation: fadeIn 0.4s ease; }
+        
+        /* ===== 工具类 ===== */
+        .mt-10 { margin-top: 10px; }
+        .flex-between { display: flex; justify-content: space-between; align-items: center; }
+        .gap-10 { gap: 10px; }
+        .text-muted { color: #666; font-size: 13px; }
+        
+        /* ===== Toast 提示 ===== */
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #333;
+            color: white;
+            padding: 14px 24px;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            z-index: 9999;
+            transform: translateX(120%);
+            transition: transform 0.4s ease;
+            max-width: 400px;
+        }
+        .toast.show { transform: translateX(0); }
+        .toast.success { background: #28a745; }
+        .toast.error { background: #dc3545; }
+        .toast.warning { background: #ffc107; color: #333; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- ===== 头部 ===== -->
+        <div class="header">
+            <h1>📄 智能简历筛选系统</h1>
+            <p>AI驱动的简历解析与智能评分 · 让招聘更高效</p>
+            <span class="badge">⚡ 支持 .docx / .pdf · 批量处理</span>
+        </div>
+        
+        <!-- ===== 上传区域 ===== -->
+        <div class="card">
+            <div class="card-title">📤 上传简历</div>
+            <div class="upload-area" id="upload-area">
+                <span class="icon">📁</span>
+                <h3>点击或拖拽上传简历文件</h3>
+                <p>支持 <strong>.docx</strong> 和 <strong>.pdf</strong> 格式</p>
+                <p class="hint">可批量上传多个文件，系统将自动解析和评分</p>
+            </div>
+            <input type="file" id="word-file" accept=".docx,.pdf" multiple>
+            
+            <!-- 进度条 -->
+            <div class="progress-wrapper" id="progress-wrapper">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill"></div>
+                </div>
+                <div class="progress-text" id="progress-text">0%</div>
+            </div>
+            
+            <!-- 已上传文件列表 -->
+            <div class="uploaded-files" id="uploaded-files" style="display:none;">
+                <div class="flex-between">
+                    <strong>📋 已上传文件 (<span id="file-count">0</span>)</strong>
+                    <button class="btn btn-danger" onclick="clearAllFiles()" style="padding:4px 14px;font-size:12px;">清空全部</button>
+                </div>
+                <div id="files-list" class="mt-10"></div>
+            </div>
+        </div>
+        
+        <!-- ===== 统计信息 ===== -->
+        <div id="stats-section" style="display:none;">
+            <div class="card">
+                <div class="stats-grid" id="stats-grid">
+                    <div class="stat-item">
+                        <div class="number" id="stat-total">0</div>
+                        <div class="label">总简历数</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="number" id="stat-high">0</div>
+                        <div class="label">高分简历 (≥80)</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="number" id="stat-avg">0</div>
+                        <div class="label">平均评分</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="number" id="stat-skills">0</div>
+                        <div class="label">识别技能数</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- ===== 筛选条件 ===== -->
+        <div class="card">
+            <div class="card-title">🔍 筛选条件</div>
+            <div class="filter-grid">
+                <div class="filter-group">
+                    <label>最低工作年限</label>
+                    <select id="min-experience">
+                        <option value="0">不限</option>
+                        <option value="1">1年</option>
+                        <option value="2">2年</option>
+                        <option value="3">3年</option>
+                        <option value="5">5年</option>
+                        <option value="8">8年</option>
+                        <option value="10">10年以上</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>学历要求</label>
+                    <select id="education">
+                        <option value="all">不限</option>
+                        <option value="大专">大专</option>
+                        <option value="本科">本科</option>
+                        <option value="硕士">硕士</option>
+                        <option value="博士">博士</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>技能关键词</label>
+                    <input type="text" id="skills-input" placeholder="例如: Java, Python, React">
+                </div>
+                <div class="filter-group">
+                    <label>最低评分</label>
+                    <select id="min-score">
+                        <option value="0">不限</option>
+                        <option value="60">≥ 60分</option>
+                        <option value="70">≥ 70分</option>
+                        <option value="80">≥ 80分</option>
+                        <option value="90">≥ 90分</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <div class="filter-actions">
+                        <button class="btn btn-primary" onclick="applyFilters()">🔎 应用筛选</button>
+                        <button class="btn btn-secondary" onclick="resetFilters()">🔄 重置</button>
+                        <button class="btn btn-success" onclick="exportToExcel()">📊 导出Excel</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- ===== 结果展示 ===== -->
+        <div class="card">
+            <div class="results-header">
+                <div class="card-title" style="margin-bottom:0;">📊 筛选结果</div>
+                <span class="results-count" id="results-count">共 0 份简历</span>
+            </div>
+            <div id="results-container">
+                <div class="no-data">
+                    <div class="icon">📭</div>
+                    <p>暂无简历数据，请先上传Word或PDF文档</p>
+                    <p class="text-muted" style="margin-top:4px;">支持批量上传，系统将自动解析并评分</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- ===== Toast 提示 ===== -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ============================================================
+        //  全局状态
+        // ============================================================
+        let resumes = [];
+        let filteredResumes = [];
+        let uploadedFiles = [];
+        let isProcessing = false;
+        
+        // ============================================================
+        //  配置
+        // ============================================================
+        const COMMON_SKILLS = [
+            'Java', 'Python', 'JavaScript', 'TypeScript', 'React', 'Vue', 'Vue.js',
+            'Node.js', 'Node', 'MySQL', 'Oracle', 'SQL', 'PostgreSQL', 'MongoDB',
+            'Redis', 'Spring', 'Spring Boot', 'Django', 'Flask', 'Docker',
+            'Kubernetes', 'K8s', 'Linux', 'Git', 'HTML', 'CSS', 'jQuery',
+            'Angular', 'Webpack', 'Vite', 'Nginx', 'Tomcat', 'Jenkins',
+            'AWS', '阿里云', '华为云', '腾讯云', '微服务', '分布式', '架构设计',
+            'C++', 'C#', 'PHP', 'Ruby', 'Go', 'Rust', 'Swift', 'Kotlin',
+            'Hadoop', 'Spark', 'Kafka', 'RabbitMQ', 'Elasticsearch',
+            'TensorFlow', 'PyTorch', '机器学习', '深度学习', 'NLP',
+            'UI设计', 'UX设计', 'Figma', 'Sketch', 'Photoshop'
+        ];
+        
+        const EDUCATION_SCORES = { '大专': 60, '本科': 80, '硕士': 92, '博士': 100 };
+        
+        // ============================================================
+        //  上传处理
+        // ============================================================
+        const uploadArea = document.getElementById('upload-area');
+        const fileInput = document.getElementById('word-file');
+        
+        uploadArea.addEventListener('click', () => fileInput.click());
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = Array.from(e.dataTransfer.files).filter(f => 
+                f.name.endsWith('.docx') || f.name.endsWith('.pdf')
+            );
+            if (files.length > 0) processFiles(files);
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files).filter(f => 
+                f.name.endsWith('.docx') || f.name.endsWith('.pdf')
+            );
+            if (files.length > 0) processFiles(files);
+            e.target.value = ''; // 重置
+        });
+        
+        // ============================================================
+        //  处理文件
+        // ============================================================
+        async function processFiles(files) {
+            if (isProcessing) {
+                showToast('正在处理中，请稍候...', 'warning');
+                return;
+            }
+            isProcessing = true;
+            
+            const progressWrapper = document.getElementById('progress-wrapper');
+            const progressFill = document.getElementById('progress-fill');
+            const progressText = document.getElementById('progress-text');
+            const uploadedFilesDiv = document.getElementById('uploaded-files');
+            const filesList = document.getElementById('files-list');
+            
+            progressWrapper.style.display = 'block';
+            uploadedFilesDiv.style.display = 'block';
+            
+            let processed = 0;
+            let failed = 0;
+            
+            for (const file of files) {
+                try {
+                    // 检查是否已存在
+                    if (!uploadedFiles.includes(file.name)) {
+                        uploadedFiles.push(file.name);
+                    }
+                    
+                    // 解析文档
+                    const resume = await parseDocument(file);
+                    if (resume) {
+                        // 检查是否已存在同名简历
+                        const idx = resumes.findIndex(r => r.fileName === file.name);
+                        if (idx >= 0) {
+                            resumes[idx] = resume;
+                        } else {
+                            resumes.push(resume);
+                        }
+                    } else {
+                        failed++;
+                    }
+                } catch (error) {
+                    console.error('解析失败:', error);
+                    failed++;
+                }
+                
+                processed++;
+                const pct = Math.round((processed / files.length) * 100);
+                progressFill.style.width = pct + '%';
+                progressText.textContent = pct + '% (' + processed + '/' + files.length + ')';
+                
+                // 更新文件列表
+                updateFileList();
+            }
+            
+            // 更新结果
+            filteredResumes = [...resumes].sort((a, b) => b.score - a.score);
+            displayResults();
+            updateStats();
+            
+            // 隐藏进度条
+            setTimeout(() => {
+                progressWrapper.style.display = 'none';
+                progressFill.style.width = '0%';
+                progressText.textContent = '0%';
+            }, 600);
+            
+            isProcessing = false;
+            
+            if (failed > 0) {
+                showToast(`处理完成！成功 ${files.length - failed} 份，失败 ${failed} 份`, 'warning');
+            } else {
+                showToast(`✅ 成功解析 ${files.length} 份简历！`, 'success');
+            }
+        }
+        
+        // ============================================================
+        //  文档解析（支持 .docx 和 .pdf）
+        // ============================================================
+        async function parseDocument(file) {
+            try {
+                let text = '';
+                if (file.name.endsWith('.docx')) {
+                    text = await parseWord(file);
+                } else if (file.name.endsWith('.pdf')) {
+                    text = await parsePDF(file);
+                } else {
+                    throw new Error('不支持的文件格式');
+                }
+                
+                if (!text || text.trim().length < 10) {
+                    throw new Error('文档内容为空或过短');
+                }
+                
+                return extractResumeInfo(text, file.name);
+            } catch (error) {
+                console.error(`解析 ${file.name} 失败:`, error);
+                return null;
+            }
+        }
+        
+        async function parseWord(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            return result.value;
+        }
+        
+        async function parsePDF(file) {
+            // 使用 pdf-parse 需要额外加载，这里使用简化版
+            // 实际项目中建议使用 pdf.js 或 pdf-parse
+            // 由于 pdf-parse 需要 npm 安装，这里提供一个 fallback
+            try {
+                // 尝试使用 PDF.js 的 CDN 版本
+                const pdfjsLib = window['pdfjs-dist/build/pdf'];
+                if (!pdfjsLib) {
+                    // 动态加载 PDF.js
+                    await loadPDFJS();
+                }
+                const arrayBuffer = await file.arrayBuffer();
+                const loadingTask = window.pdfjsLib.getDocument({ data: arrayBuffer });
+                const pdf = await loadingTask.promise;
+                let text = '';
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const content = await page.getTextContent();
+                    text += content.items.map(item => item.str).join(' ') + '\n';
+                }
+                return text;
+            } catch (error) {
+                console.error('PDF解析失败:', error);
+                // 如果 PDF.js 加载失败，提示用户
+                showToast('PDF解析需要加载额外库，请检查网络', 'error');
+                return '';
+            }
+        }
+        
+        function loadPDFJS() {
+            return new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+                script.onload = () => {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 
+                        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                    resolve();
+                };
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+        }
+        
+        // ============================================================
+        //  信息提取
+        // ============================================================
+        function extractResumeInfo(text, fileName) {
+            const resume = {
+                fileName: fileName,
+                name: extractName(text),
+                experience: extractExperience(text),
+                education: extractEducation(text),
+                skills: extractSkills(text),
+                phone: extractPhone(text),
+                email: extractEmail(text),
+                originalText: text.substring(0, 800) + '...'
+            };
+            
+            // 计算评分
+            resume.score = calculateScore(resume);
+            
+            return resume;
+        }
+        
+        function extractName(text) {
+            const patterns = [
+                /姓\s*名[：:]\s*([\u4e00-\u9fa5]{2,4})/,
+                /^([\u4e00-\u9fa5]{2,4})\s*的?简?历?/,
+                /^([\u4e00-\u9fa5]{2,4})\s*[-—]/,
+                /姓名[:：]\s*([\u4e00-\u9fa5]{2,4})/
+            ];
+            for (const pattern of patterns) {
+                const match = text.match(pattern);
+                if (match) return match[1].trim();
+            }
+            // 常见姓氏列表
+            const surnames = ['张','王','李','刘','陈','杨','黄','赵','周','吴','徐','孙','马','朱','胡','郭','何','高','林','罗','郑','梁','谢','宋','唐','许','邓','冯','韩','曹','彭','曾','萧','田','董','潘','袁','蔡','蒋','余','于','叶','杜','苏','魏','吕','丁','任','姚','沈','卢','姜','崔','钟','谭','陆','汪','范','金','石','廖','贾','夏','韦','付','方','白','邹','孟','熊','秦','邱','江','尹','薛','阎','段','雷','侯','龙','史','陶','贺','顾','毛','郝','龚','邵','万','钱','严','覃','武','戴','莫','孔','向','汤','温','康','施','文','牛','樊','葛','邢','安','齐','易','乔','伍','庞','颜','倪','庄','聂','章','鲁','岳','翟','殷','詹','申','欧','耿','关','兰','焦','俞','左','柳','甘','祝','包','宁','尚','符','舒','阮','柯','纪','梅','童','凌','毕','单','季','裴','霍','涂','成','苗','谷','盛','曲','翁','冉','骆','蓝','路','游','辛','靳','欧阳','夏侯','诸葛','司马','上官','慕容','公孙'];
+            const lines = text.split('\n').slice(0, 10);
+            for (const line of lines) {
+                for (const surname of surnames) {
+                    if (line.includes(surname) && line.length < 20) {
+                        const match = line.match(new RegExp(`(${surname}[\\u4e00-\\u9fa5])`));
+                        if (match) return match[1];
+                    }
+                }
+            }
+            return '未知';
+        }
+        
+        function extractExperience(text) {
+            const patterns = [
+                /工作经验[：:]\s*(\d+)\s*年/,
+                /工作年限[：:]\s*(\d+)\s*年/,
+                /(\d+)\s*年\s*工作经验/,
+                /(\d+)\s*年以上?/,
+                /从事.*?(\d+)\s*年/
+            ];
+            for (const pattern of patterns) {
+                const match = text.match(pattern);
+                if (match) return parseInt(match[1]) || 0;
+            }
+            return 0;
+        }
+        
+        function extractEducation(text) {
+            const levels = ['博士', '硕士', '本科', '大专'];
+            for (const level of levels) {
+                if (new RegExp(level, 'i').test(text)) return level;
+            }
+            if (/Ph\.?D/i.test(text)) return '博士';
+            if (/Master/i.test(text)) return '硕士';
+            if (/Bachelor/i.test(text)) return '本科';
+            if (/College/i.test(text)) return '大专';
+            return '';
+        }
+        
+        function extractSkills(text) {
+            const found = [];
+            for (const skill of COMMON_SKILLS) {
+                if (new RegExp(skill.replace(/\./g, '\\.'), 'gi').test(text)) {
+                    found.push(skill);
+                }
+            }
+            // 从"技能"段落提取
+            const section = text.match(/[专]?[业]?技[能术][：:]\s*([^\n]{1,200})/);
+            if (section) {
+                const parts = section[1].split(/[,，、；;、\s\n]+/).filter(s => s.length > 1);
+                parts.forEach(p => {
+                    const trimmed = p.trim();
+                    if (!found.includes(trimmed) && trimmed.length <= 15) {
+                        found.push(trimmed);
+                    }
+                });
+            }
+            return [...new Set(found)];
+        }
+        
+        function extractPhone(text) {
+            const patterns = [
+                /1[3-9]\d{9}/,
+                /电话[：:]\s*(\d{11})/,
+                /手机[：:]\s*(\d{11})/
+            ];
+            for (const pattern of patterns) {
+                const match = text.match(pattern);
+                if (match) {
+                    const phone = match[1] || match[0];
+                    if (/^\d{11}$/.test(phone)) return phone;
+                }
+            }
+            return '';
+        }
+        
+        function extractEmail(text) {
+            const match = text.match(/[\w.-]+@[\w.-]+\.\w+/i);
+            return match ? match[0] : '';
+        }
+        
+        // ============================================================
+        //  评分算法
+        // ============================================================
+        function calculateScore(resume) {
+            let score = 0;
+            
+            // 1. 工作年限 (0-25分)
+            const exp = resume.experience;
+            if (exp >= 10) score += 25;
+            else if (exp >= 8) score += 22;
+            else if (exp >= 5) score += 18;
+            else if (exp >= 3) score += 13;
+            else if (exp >= 1) score += 7;
+            
+            // 2. 学历 (0-20分)
+            const eduScore = EDUCATION_SCORES[resume.education] || 0;
+            score += Math.round(eduScore * 0.2);
+            
+            // 3. 技能 (0-35分)
+            const skillCount = resume.skills.length;
+            if (skillCount >= 10) score += 35;
+            else if (skillCount >= 8) score += 30;
+            else if (skillCount >= 6) score += 25;
+            else if (skillCount >= 4) score += 18;
+            else if (skillCount >= 2) score += 10;
+            else if (skillCount >= 1) score += 5;
+            
+            // 4. 项目经验丰富度 (0-12分)
+            const projectCount = (resume.originalText.match(/项目/g) || []).length;
+            if (projectCount >= 6) score += 12;
+            else if (projectCount >= 4) score += 8;
+            else if (projectCount >= 2) score += 5;
+            else if (projectCount >= 1) score += 2;
+            
+            // 5. 证书/语言 (0-8分)
+            const certs = ['PMP', 'AWS', 'OCP', 'CCNP', '英语', 'CET', '雅思', '托福', '日语', '法语'];
+            const certMatched = certs.filter(c => resume.originalText.includes(c));
+            score += Math.min(certMatched.length * 2, 8);
+            
+            return Math.min(Math.round(score), 100);
+        }
+        
+        // ============================================================
+        //  筛选功能
+        // ============================================================
+        function applyFilters() {
+            const minExp = parseInt(document.getElementById('min-experience').value);
+            const education = document.getElementById('education').value;
+            const minScore = parseInt(document.getElementById('min-score').value);
+            const skillsInput = document.getElementById('skills-input').value.toLowerCase();
+            const skillKeywords = skillsInput.split(/[,，、\s]+/).map(s => s.trim()).filter(s => s);
+            
+            filteredResumes = resumes.filter(r => {
+                if (r.experience < minExp) return false;
+                if (education !== 'all' && r.education !== education) return false;
+                if (r.score < minScore) return false;
+                if (skillKeywords.length > 0) {
+                    const skills = r.skills.map(s => s.toLowerCase());
+                    const hasAll = skillKeywords.every(kw => 
+                        skills.some(s => s.includes(kw))
+                    );
+                    if (!hasAll) return false;
+                }
+                return true;
+            }).sort((a, b) => b.score - a.score);
+            
+            displayResults();
+            updateStats();
+            showToast(`筛选完成，找到 ${filteredResumes.length} 份简历`, 'success');
+        }
+        
+        function resetFilters() {
+            document.getElementById('min-experience').value = '0';
+            document.getElementById('education').value = 'all';
+            document.getElementById('skills-input').value = '';
+            document.getElementById('min-score').value = '0';
+            filteredResumes = [...resumes].sort((a, b) => b.score - a.score);
+            displayResults();
+            updateStats();
+            showToast('已重置所有筛选条件', 'warning');
+        }
+        
+        // ============================================================
+        //  导出Excel
+        // ============================================================
+        function exportToExcel() {
+            if (filteredResumes.length === 0) {
+                showToast('没有可导出的数据', 'error');
+                return;
+            }
+            
+            try {
+                const data = filteredResumes.map(r => ({
+                    '姓名': r.name || '未知',
+                    '工作年限': r.experience + '年',
+                    '学历': r.education || '-',
+                    '技能': r.skills.join('、'),
+                    '综合评分': r.score,
+                    '电话': r.phone || '-',
+                    '邮箱': r.email || '-',
+                    '文件名': r.fileName
+                }));
+                
+                const ws = XLSX.utils.json_to_sheet(data);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, '简历筛选结果');
+                XLSX.writeFile(wb, `简历筛选结果_${new Date().toISOString().slice(0,10)}.xlsx`);
+                showToast(`✅ 成功导出 ${data.length} 份简历`, 'success');
+            } catch (error) {
+                console.error('导出失败:', error);
+                showToast('导出失败，请重试', 'error');
+            }
+        }
+        
+        // ============================================================
+        //  显示结果
+        // ============================================================
+        function displayResults() {
+            const container = document.getElementById('results-container');
+            const count = document.getElementById('results-count');
+            
+            count.textContent = `共 ${filteredResumes.length} 份简历`;
+            
+            if (filteredResumes.length === 0) {
+                container.innerHTML = `
+                    <div class="no-data">
+                        <div class="icon">📭</div>
+                        <p>${resumes.length === 0 ? '暂无简历数据，请先上传Word或PDF文档' : '没有符合条件的简历'}</p>
+                        <p class="text-muted">${resumes.length > 0 ? '尝试调整筛选条件' : ''}</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = `
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>📄 文件名</th>
+                                <th>👤 姓名</th>
+                                <th>📅 工作年限</th>
+                                <th>🎓 学历</th>
+                                <th>🛠️ 技能</th>
+                                <th>📱 电话</th>
+                                <th>✉️ 邮箱</th>
+                                <th>⭐ 评分</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            
+            // 获取当前技能关键词用于高亮
+            const keywords = document.getElementById('skills-input').value
+                .split(/[,，、\s]+/).map(s => s.trim()).filter(s => s);
+            
+            filteredResumes.forEach((r, index) => {
+                const scoreClass = r.score >= 80 ? 'high' : r.score >= 60 ? 'medium' : 'low';
+                
+                // 高亮技能
+                let skillsHtml = r.skills.map(s => {
+                    const isHighlight = keywords.some(kw => s.toLowerCase().includes(kw.toLowerCase()));
+                    return `<span class="skill-tag${isHighlight ? ' highlight' : ''}">${s}</span>`;
+                }).join('');
+                
+                html += `
+                    <tr class="fade-in" style="animation-delay: ${index * 0.05}s">
+                        <td>${r.fileName}</td>
+                        <td><strong>${r.name || '-'}</strong></td>
+                        <td>${r.experience}年</td>
+                        <td>${r.education || '-'}</td>
+                        <td><div class="skill-tags">${skillsHtml || '-'}</div></td>
+                        <td>${r.phone || '-'}</td>
+                        <td>${r.email || '-'}</td>
+                        <td><span class="score-badge ${scoreClass}">${r.score}</span></td>
+                    </tr>
+                `;
+            });
+            
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+        }
+        
+        // ============================================================
+        //  更新统计
+        // ============================================================
+        function updateStats() {
+            const section = document.getElementById('stats-section');
+            if (resumes.length === 0) {
+                section.style.display = 'none';
+                return;
+            }
+            section.style.display = 'block';
+            
+            const total = resumes.length;
+            const high = resumes.filter(r => r.score >= 80).length;
+            const avg = Math.round(resumes.reduce((sum, r) => sum + r.score, 0) / total);
+            const allSkills = new Set();
+            resumes.forEach(r => r.skills.forEach(s => allSkills.add(s)));
+            
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-high').textContent = high;
+            document.getElementById('stat-avg').textContent = avg;
+            document.getElementById('stat-skills').textContent = allSkills.size;
+        }
+        
+        // ============================================================
+        //  文件列表管理
+        // ============================================================
+        function updateFileList() {
+            const filesList = document.getElementById('files-list');
+            const fileCount = document.getElementById('file-count');
+            const uploadedFilesDiv = document.getElementById('uploaded-files');
+            
+            if (uploadedFiles.length === 0) {
+                uploadedFilesDiv.style.display = 'none';
+                return;
+            }
+            
+            uploadedFilesDiv.style.display = 'block';
+            fileCount.textContent = uploadedFiles.length;
+            
+            filesList.innerHTML = uploadedFiles.map(file => `
+                <div class="file-item">
+                    <span class="name">📄 ${file}</span>
+                    <span class="status success">✅ 已解析</span>
+                    <span class="remove" onclick="removeFile('${file.replace(/'/g, "\\'")}')">✕</span>
+                </div>
+            `).join('');
+        }
+        
+        function removeFile(fileName) {
+            uploadedFiles = uploadedFiles.filter(f => f !== fileName);
+            resumes = resumes.filter(r => r.fileName !== fileName);
+            filteredResumes = filteredResumes.filter(r => r.fileName !== fileName);
+            updateFileList();
+            displayResults();
+            updateStats();
+            showToast(`已移除 ${fileName}`, 'warning');
+        }
+        
+        function clearAllFiles() {
+            if (resumes.length === 0) return;
+            if (!confirm('确定要清空所有简历数据吗？')) return;
+            uploadedFiles = [];
+            resumes = [];
+            filteredResumes = [];
+            updateFileList();
+            displayResults();
+            updateStats();
+            showToast('已清空所有数据', 'warning');
+        }
+        
+        // ============================================================
+        //  Toast 提示
+        // ============================================================
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast ' + type;
+            toast.classList.add('show');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3500);
+        }
+        
+        // ============================================================
+        //  初始化
+        // ============================================================
+        // 如果浏览器支持 PDF.js，尝试加载
+        if (typeof window.pdfjsLib === 'undefined') {
+            // 尝试加载 PDF.js（用于PDF解析）
+            const script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+            script.onload = () => {
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 
+                    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                console.log('PDF.js 加载成功');
+            };
+            script.onerror = () => {
+                console.warn('PDF.js 加载失败，PDF解析功能不可用');
+            };
+            document.head.appendChild(script);
+        }
+        
+        console.log('📄 智能简历筛选系统已加载');
+        console.log('💡 支持 .docx 和 .pdf 格式');
+    </script>
+</body>
+</html>

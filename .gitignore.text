@@ -1,0 +1,69 @@
+# ============ 操作系统 ============
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ============ 开发工具 ============
+# VS Code
+.vscode/
+*.code-workspace
+
+# IntelliJ IDEA / WebStorm
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# ============ 日志和临时文件 ============
+# 日志
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# 临时文件
+tmp/
+temp/
+*.tmp
+*.temp
+
+# ============ 依赖 ============
+node_modules/
+package-lock.json
+yarn.lock
+
+# ============ 构建产物 ============
+dist/
+build/
+*.min.js
+*.min.css
+
+# ============ 其他 ============
+# 环境变量
+.env
+.env.local
+.env.*.local
+
+# 备份文件
+*.bak
+*.swp
+*.swo
+*~
+
+# 压缩文件（如果太大）
+*.zip
+*.rar
+*.7z
+*.tar.gz
